@@ -30,6 +30,18 @@ function simpanDraf() { clearTimeout(tSimpan); tSimpan = setTimeout(simpanSekara
 function simpanSekarang() { if (saya()) LS.tulis(kunciPribadi('draf'), S.draf); }
 function simpanAntre() { if (saya()) { LS.tulis(kunciPribadi('antre'), S.antre); LS.tulis(kunciPribadi('gagal'), S.gagal); } }
 
+/* ---------- Logo usaha ---------- */
+let logoMemo = null;
+const LOGO = () => logoMemo || (logoMemo = LS.baca('logo', null) || { v: '', d: '' });
+const LOGO_SAH = /^data:image\/(png|webp);base64,[A-Za-z0-9+\/=]+$/;
+/** Logo dari Pengaturan > Tampilan. Bila belum ada, dipakai ikon gudang. Tersimpan di perangkat supaya langsung tampil. */
+const lambang = t => LOGO_SAH.test(LOGO().d) ? '<img alt="" src="' + LOGO().d + '" style="height:' + t + 'px;width:auto;max-width:' + t * 3 + 'px;object-fit:contain;border-radius:8px;flex:none">' : '<span class="logo">' + ik('gudang') + '</span>';
+function pasangLogo(r) {
+  if (!r || !r.logo || r.logo.v === LOGO().v || (r.logo.v && !LOGO_SAH.test(r.logo.d || ''))) return;
+  logoMemo = { v: r.logo.v, d: r.logo.d || '' }; LS.tulis('logo', logoMemo);
+  const m = document.querySelector('.gmG .merek'); if (m) m.innerHTML = merekMasuk(); if (saya()) bingkai();
+}
+
 /* ---------- Format ---------- */
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const tgl = s => /^\d{4}-\d\d-\d\d/.test(s || '') ? Number(s.slice(8, 10)) + ' ' + BLN[Number(s.slice(5, 7)) - 1] + ' ' + s.slice(0, 4) : '';
@@ -73,6 +85,7 @@ const idBaru = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() :
 function terima(r) {
   if (r.token) { S.token = r.token; LS.tulis('sesi', { t: S.token, id: r.data.u.id }); }
   if (r.versi) S.versi = r.versi;
+  if (r.data && r.data.set && r.data.set.logo !== undefined && r.data.set.logo !== LOGO().v) api('hangat', { logo: LOGO().v }).then(pasangLogo).catch(() => {});
   if (r.data) { S.data = r.data; if (!r.data.u.wajibGanti) LS.tulis('data', { v: S.versi, d: S.data }); }
   segarkan();
 }
@@ -219,7 +232,7 @@ function bingkai() {
     const kini = menu().some(m => m[0] === S.hal) ? S.hal : INDUK[S.hal];
     const tbl = menu().map(m => '<button data-a="menu" data-x="' + m[0] + '"' + (m[0] === kini ? ' aria-current="page"' : '') + '>' + ik(m[1]) + '<span>' + m[2] + '</span></button>').join('');
     pasang('nav', tbl);
-    S.isiMenu = '<div class="merek"><span class="logo">' + ik('gudang') + '</span><div><h3>Gudang Kebon Djati</h3><span class="kecil redup">' + e(PERAN[u2.peran]) + '</span></div></div><div class="mn">' + tbl + '</div><div class="kaki"><span class="inisial">' + e(u2.nama.split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase()) + '</span><div><b>' + e(u2.nama) + '</b><div class="kecil redup">' + e(u2.divisi || PERAN[u2.peran]) + '</div></div>' + lonceng + '</div>';
+    S.isiMenu = '<div class="merek">' + lambang(40) + '<div><h3>Gudang Kebon Djati</h3><span class="kecil redup">' + e(PERAN[u2.peran]) + '</span></div></div><div class="mn">' + tbl + '</div><div class="kaki"><span class="inisial">' + e(u2.nama.split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase()) + '</span><div><b>' + e(u2.nama) + '</b><div class="kecil redup">' + e(u2.divisi || PERAN[u2.peran]) + '</div></div>' + lonceng + '</div>';
     pasang('sisi', S.isiMenu);
   }
   const b = dalam && BAWAH[S.hal] ? BAWAH[S.hal](S.par) : ''; el('bawah').hidden = !b; pasang('bawah', b || '');
@@ -270,10 +283,12 @@ FORM.masuk = () => {
   const salah = (k, p) => { S.ui.masukSibuk = false; S.ui.masukSalah = { kode: k, pesan: p }; gambar(); const f = el(k === 'USERNAME' ? 'fUser' : 'fPin'); if (!f.disabled) f.focus(); };
   if (!user) return salah('USERNAME', 'Isi username Anda.');
   if (!/^\d{6}$/.test(pin)) return salah('PIN', 'PIN terdiri dari 6 angka.');
-  S.ui.masukSibuk = true; S.ui.masukSalah = null; gambar();
+  if (S.ui.masukSibuk) return;
+  S.ui.masukSibuk = true; if (S.ui.masukSalah) { S.ui.masukSalah = null; gambar(); el('fPin').value = pin; }
+  tandaiSibuk(document.querySelector('form .utama'), 'Memeriksa…');
   api('masuk', { username: user, pin: pin }).then(r => {
     if (!r.ok) return salah(r.kode, r.pesan);
-    S.lepas = false; S.token = r.token; S.versi = r.versi; S.data = r.data; muatPribadi();
+    S.ui.masukSibuk = false; S.lepas = false; S.token = r.token; S.versi = r.versi; S.data = r.data; muatPribadi();
     if (r.data.u.wajibGanti) return ke('pinbaru', null, 1);
     LS.tulis('sesi', { t: r.token, id: r.data.u.id }); LS.tulis('data', { v: r.versi, d: r.data });
     ke(menu()[0][0], null, 1); proses();
@@ -285,11 +300,11 @@ HAL.pinbaru = () => '<div class="gerbang"><form class="kartu" data-f="pin"><span
 JUDUL.gantipin = () => ['Ganti PIN'];
 HAL.gantipin = () => isi('<form class="kartu form" data-f="pin">' + mataPin('fLama', 'PIN lama', 'current-password') + mataPin('fBaru', 'PIN 6 angka baru', 'new-password') + mataPin('fUlang', 'Ulangi PIN 6 angka baru', 'new-password') + '<div id="pinPesan" role="alert"></div><button class="tombol utama">Simpan PIN</button></form>');
 FORM.pin = f => {
-  const b = f.querySelector('.tombol'), t = b.innerHTML, pes = p => { el('pinPesan').innerHTML = p ? '<span class="pesan">' + ik('salah') + e(p) + '</span>' : ''; b.disabled = false; b.innerHTML = t; };
+  const b = f.querySelector('.tombol'), t = b.innerHTML, pes = p => { el('pinPesan').innerHTML = p ? '<span class="pesan">' + ik('salah') + e(p) + '</span>' : ''; b.disabled = false; b.innerHTML = t; const g = document.querySelector('.gm'); if (g) g.classList.remove('sibuk'); };
   const baru = el('fBaru').value;
   if (!/^\d{6}$/.test(baru)) return pes('PIN baru harus 6 angka.');
   if (baru !== el('fUlang').value) return pes('Kedua PIN belum sama. Ketik ulang PIN baru.');
-  pes(''); b.disabled = true; b.textContent = 'Menyimpan…';
+  pes(''); tandaiSibuk(b, 'Menyimpan…');
   api('pin.ganti', { lama: el('fLama') ? el('fLama').value : '', baru: baru }, idBaru()).then(r => { if (!r.ok) return r.kode === 'SESI' ? sesiHabis(r.pesan) : pes(r.pesan); if (el('fLama') || el('fBaru')) document.activeElement.blur(); S.token = r.token; S.data = r.data || S.data; ke(menu()[0][0], null, 1); terima(r); roti('PIN baru tersimpan'); proses(); }, () => pes('Tidak dapat terhubung. Coba lagi.'));
 };
 
@@ -1516,7 +1531,7 @@ function nilaiKat(kat) {
 }
 AKSI.lihatKat = c => { if (c === 'HP') return AKSI.menu('olahan'); S.ui.fs = { c: c, r: '', s: '' }; S.ui.cari = ''; ke('stok', null, 1); };
 AKSI.keCocok = () => { S.ui.tabT = 'cocok'; S.ui.fc = 'selisih'; ke('tagihan', null, 1); }; AKSI.keAju = () => { S.ui.tabT = saya().peran === 'pemilik' ? 'bayar' : 'aju'; ke('tagihan', null, 1); }; AKSI.keHarga = () => { S.ui.tabL = 'harga'; ke('laporan', null, 1); }; AKSI.keLog = () => { S.ui.tabS = 'log'; ke('pengaturan', null, 1); };
-const NAKSI = { 'pendapatan.simpan': 'Mengisi pendapatan harian', 'awal.simpan': 'Mengisi stok awal', 'permintaan.kembali': 'Mengembalikan atau membatalkan barang keluar', 'belanja.massal': 'Mengajukan belanja sekaligus', 'permintaan.dadakan': 'Mencatat pengambilan dadakan', 'pengajuan.kirim': 'Menandai pengajuan dikirim ke owner', 'permintaan.buat': 'Mengajukan permintaan', 'permintaan.batal': 'Membatalkan permintaan', 'permintaan.setujui': 'Menyetujui permintaan', 'permintaan.tolak': 'Menolak permintaan', 'permintaan.serahkan': 'Menyerahkan barang', 'permintaan.lepas': 'Melepas pesanan', 'belanja.minta': 'Meminta belanja', 'belanja.batal': 'Membatalkan belanja', 'belanja.catat': 'Mencatat hasil belanja', 'nota.buat': 'Membuat nota', 'nota.masuk': 'Mencatat barang masuk', 'nota.timbang': 'Menimbang barang', 'nota.perbaiki': 'Memperbaiki nota', 'nota.cocok': 'Menandai nota cocok', 'nota.selisih': 'Menandai nota selisih', 'uang.serah': 'Menyerahkan uang belanja', 'uang.terima': 'Menerima uang belanja', 'uang.biaya': 'Menambah biaya belanja', 'uang.hapusBiaya': 'Menghapus biaya', 'uang.lapor': 'Melaporkan sisa uang', 'uang.tutup': 'Menutup uang belanja', 'vendor.simpan': 'Menyimpan vendor', 'vendor.verifikasi': 'Memverifikasi rekening', 'pengajuan.buat': 'Membuat pengajuan', 'pengajuan.kembalikan': 'Mengembalikan pengajuan', 'pengajuan.alihkan': 'Mengalihkan pengajuan', 'pengajuan.bayar': 'Mencatat pembayaran', 'barang.simpan': 'Menyimpan master barang', 'data.perbaiki': 'Melengkapi data awal', 'resep.simpan': 'Menyimpan resep', 'kedaluwarsa.selesai': 'Menandai kedaluwarsa selesai', 'opname.kirim': 'Mengirim opname', 'opname.putus': 'Memutuskan opname', 'produksi.bahan': 'Mengirim bahan batch', 'produksi.hasil': 'Mengirim hasil batch', 'produksi.konfirmasi': 'Mengonfirmasi batch', 'produksi.tolak': 'Menolak batch', 'waste.catat': 'Mencatat waste', 'waste.setujui': 'Menyetujui waste', 'waste.tolak': 'Menolak waste', 'closing.tutup': 'Menutup periode', 'closing.buka': 'Membuka ulang periode', 'closing.tahunBaru': 'Membuat tahun baru', 'atur.simpan': 'Mengubah pengaturan', 'pengguna.simpan': 'Menyimpan pengguna', 'pengguna.resetPin': 'Mengatur ulang PIN', 'pin.ganti': 'Mengganti PIN', 'masuk.terkunci': 'Akun terkunci karena salah PIN' };
+const NAKSI = { 'logo.simpan': 'Mengubah logo', 'pendapatan.simpan': 'Mengisi pendapatan harian', 'awal.simpan': 'Mengisi stok awal', 'permintaan.kembali': 'Mengembalikan atau membatalkan barang keluar', 'belanja.massal': 'Mengajukan belanja sekaligus', 'permintaan.dadakan': 'Mencatat pengambilan dadakan', 'pengajuan.kirim': 'Menandai pengajuan dikirim ke owner', 'permintaan.buat': 'Mengajukan permintaan', 'permintaan.batal': 'Membatalkan permintaan', 'permintaan.setujui': 'Menyetujui permintaan', 'permintaan.tolak': 'Menolak permintaan', 'permintaan.serahkan': 'Menyerahkan barang', 'permintaan.lepas': 'Melepas pesanan', 'belanja.minta': 'Meminta belanja', 'belanja.batal': 'Membatalkan belanja', 'belanja.catat': 'Mencatat hasil belanja', 'nota.buat': 'Membuat nota', 'nota.masuk': 'Mencatat barang masuk', 'nota.timbang': 'Menimbang barang', 'nota.perbaiki': 'Memperbaiki nota', 'nota.cocok': 'Menandai nota cocok', 'nota.selisih': 'Menandai nota selisih', 'uang.serah': 'Menyerahkan uang belanja', 'uang.terima': 'Menerima uang belanja', 'uang.biaya': 'Menambah biaya belanja', 'uang.hapusBiaya': 'Menghapus biaya', 'uang.lapor': 'Melaporkan sisa uang', 'uang.tutup': 'Menutup uang belanja', 'vendor.simpan': 'Menyimpan vendor', 'vendor.verifikasi': 'Memverifikasi rekening', 'pengajuan.buat': 'Membuat pengajuan', 'pengajuan.kembalikan': 'Mengembalikan pengajuan', 'pengajuan.alihkan': 'Mengalihkan pengajuan', 'pengajuan.bayar': 'Mencatat pembayaran', 'barang.simpan': 'Menyimpan master barang', 'data.perbaiki': 'Melengkapi data awal', 'resep.simpan': 'Menyimpan resep', 'kedaluwarsa.selesai': 'Menandai kedaluwarsa selesai', 'opname.kirim': 'Mengirim opname', 'opname.putus': 'Memutuskan opname', 'produksi.bahan': 'Mengirim bahan batch', 'produksi.hasil': 'Mengirim hasil batch', 'produksi.konfirmasi': 'Mengonfirmasi batch', 'produksi.tolak': 'Menolak batch', 'waste.catat': 'Mencatat waste', 'waste.setujui': 'Menyetujui waste', 'waste.tolak': 'Menolak waste', 'closing.tutup': 'Menutup periode', 'closing.buka': 'Membuka ulang periode', 'closing.tahunBaru': 'Membuat tahun baru', 'atur.simpan': 'Mengubah pengaturan', 'pengguna.simpan': 'Menyimpan pengguna', 'pengguna.resetPin': 'Mengatur ulang PIN', 'pin.ganti': 'Mengganti PIN', 'masuk.terkunci': 'Akun terkunci karena salah PIN' };
 const namaAksi = x => NAKSI[x] || x;
 function aktivitas() { const r = ambil('log', { dari: geser(hari(), -7) }); return !r ? '<span class="redup">Memuat…</span>' : r.log.slice(0, 5).map(x => '<div class="baris"><div><b>' + e(x[1]) + '</b><div class="kecil redup">' + e(namaAksi(x[2])) + ' ' + e(x[3]) + '</div></div><span class="kecil redup utuh">' + tgl(x[0]).slice(0, -5) + ', ' + x[0].slice(11) + '</span></div>').join('<hr class="pisah">') || '<span class="redup">Belum ada aktivitas.</span>'; }
 
@@ -1617,7 +1632,7 @@ AKSI.fkSimpan = (x, t) => simpan('data.perbaiki', { item: fkIsi() }, t, () => { 
 /* ============================================================
  * PENGATURAN
  * ============================================================ */
-HAL.pengaturan = () => { const t = S.ui.tabS || 'orang'; return isi(kepala('Pengaturan', t === 'orang' ? tombol(ik('tambah') + 'Tambah pengguna', 'formUser', '', 'utama pas') : '') + garisTab('tabS', t, [['orang', 'Pengguna'], ['batas', 'Batas dan jadwal'], ['notif', 'Notifikasi'], ['log', 'Log aktivitas']]) + { orang: tOrang, batas: tBatas, notif: tNotif, log: tLog }[t](), 'lebar'); };
+HAL.pengaturan = () => { const t = S.ui.tabS || 'orang'; return isi(kepala('Pengaturan', t === 'orang' ? tombol(ik('tambah') + 'Tambah pengguna', 'formUser', '', 'utama pas') : '') + garisTab('tabS', t, [['orang', 'Pengguna'], ['batas', 'Batas dan jadwal'], ['notif', 'Notifikasi'], ['tampil', 'Tampilan'], ['log', 'Log aktivitas']]) + { orang: tOrang, batas: tBatas, notif: tNotif, tampil: tTampil, log: tLog }[t](), 'lebar'); };
 AKSI.tabS = x => { S.ui.tabS = x; S.ui.fat = null; S.ui.cari = ''; gambar(); };
 const stOrang = p => !p.a ? lencana('Nonaktif') : p.l ? lencana('Terkunci', 'masalah') : p.w ? lencana('PIN awal', 'tunggu') : lencana('Aktif', 'baik');
 const tOrang = () => tabel(['Nama', 'Username', 'Peran', 'Divisi', 'Status'], V().org.map(p => ({ a: 'formUser', x: p.id, c: ['<b>' + e(p.n) + '</b>', e(p.u), PERAN[p.p], e(p.d || '-'), stOrang(p)] })));
@@ -1628,6 +1643,27 @@ function tBatas() {
     '<div class="kartu form"><div><h3>Pengganti pemilik</h3><p class="redup">Admin yang dipilih dapat menyetujui opname dan menutup periode pada tanggal berikut. Semuanya ditandai di log aktivitas.</p></div><div class="kisi3">' + bidang('Admin pengganti', pilihIn('at', 'DELEGASI_ID', f.DELEGASI_ID, [['', 'Tidak ada']].concat(V().org.filter(p => p.p === 'admin' && p.a).map(p => [p.id, p.n])))) + '<div class="bidang"><span>Mulai</span>' + tglSel('atT', 'DELEGASI_MULAI', f.DELEGASI_MULAI) + '</div><div class="bidang"><span>Sampai</span>' + tglSel('atT', 'DELEGASI_SAMPAI', f.DELEGASI_SAMPAI) + '</div></div>' + aksi(tombol('Simpan pengganti', 'simpanAtur', 'DELEGASI_ID,DELEGASI_MULAI,DELEGASI_SAMPAI', 'utama')) + '</div>';
 }
 const tNotif = () => { const f = fAt(); return '<div class="kartu form"><div><h3>Email stok menipis</h3><p class="redup">Dikirim sekali sehari, hanya bila ada barang di bawah batas minimum.</p></div>' + bidang('Alamat penerima', teksIn('at', 'EMAIL_STOK_MENIPIS', f.EMAIL_STOK_MENIPIS, 'Pisahkan dengan koma')) + bidang('Waktu pengiriman', teksIn('at', 'JAM_EMAIL', f.JAM_EMAIL, '06.30')) + '<span class="kecil redup">Google mengirim di sekitar jam ini dan bisa bergeser beberapa menit.</span><hr class="pisah"><div><h3>Email pengajuan pembayaran</h3><p class="redup">Dikirim saat gudang membuat pengajuan baru.</p></div>' + bidang('Email Finance', teksIn('at', 'EMAIL_FINANCE', f.EMAIL_FINANCE, 'finance@contoh.id')) + bidang('Email Pemilik', teksIn('at', 'EMAIL_PEMILIK', f.EMAIL_PEMILIK, 'Kosong: email pemilik script')) + tempatPesan + aksi(tombol('Simpan notifikasi', 'simpanAtur', 'EMAIL_STOK_MENIPIS,JAM_EMAIL,EMAIL_FINANCE,EMAIL_PEMILIK', 'utama')) + '</div>'; };
+function tTampil() {
+  const b = S.ui.logoBaru, ada = LOGO().d, d = b || ada;
+  return '<div class="kartu form"><div><h3>Logo usaha</h3><p class="redup">Tampil di halaman masuk dan di atas menu, untuk semua pengguna. Paling baik memakai PNG berlatar transparan.</p></div>' +
+    '<div class="kisi2">' + [['#17573f', '#fff', 'Di halaman masuk'], ['var(--kartu)', 'var(--teks)', 'Di atas menu']].map(x => '<div><div style="background:' + x[0] + ';color:' + x[1] + ';border:1px solid var(--garis2);border-radius:12px;padding:20px;display:flex;align-items:center;gap:12px;font-weight:700;min-height:92px">' + (d ? '<img alt="Logo" src="' + d + '" style="height:48px;max-width:144px;object-fit:contain;border-radius:8px">' : ik('gudang')) + 'Gudang Kebon Djati</div><span class="kecil redup">' + x[2] + '</span></div>').join('') + '</div>' +
+    '<label class="unggah' + (b ? ' ada' : '') + '">' + ik('kamera') + '<b>' + (d ? 'Pilih logo lain' : 'Pilih logo') + '</b><input type="file" accept="image/png,image/jpeg,image/webp" data-i="logoPilih"></label>' + tempatPesan +
+    aksi((ada && !b ? tombol('Hapus logo', 'logoHapus') : '') + tombol('Simpan logo', 'logoSimpan', null, 'utama', !b)) + '</div>';
+}
+/** Logo dikecilkan di perangkat, transparansinya dipertahankan. */
+INPUT.logoPilih = (v, k, t) => {
+  const x = t.files[0]; if (!x) return; const u = URL.createObjectURL(x), g = new Image();
+  g.onload = () => {
+    URL.revokeObjectURL(u); let d = '';
+    for (const m of [288, 216, 144, 96]) { const s = Math.min(1, m * 1.5 / g.width, m / g.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(g.width * s)); c.height = Math.max(1, Math.round(g.height * s)); const q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(g, 0, 0, c.width, c.height); d = c.toDataURL('image/png'); if (d.length <= 80000) break; }
+    if (d.length > 80000) return roti('Logo terlalu rumit. Pilih gambar yang lebih sederhana.', 1);
+    S.ui.logoBaru = d; gambar();
+  };
+  g.onerror = () => { URL.revokeObjectURL(u); roti('Gambar tidak dapat dibuka. Pilih PNG atau JPG.', 1); }; g.src = u;
+};
+const kirimLogo = (d, t, p) => simpan('logo.simpan', { foto: d }, t, r => { logoMemo = { v: r.logo || '', d: d }; LS.tulis('logo', logoMemo); S.ui.logoBaru = null; gambar(); roti(p); });
+AKSI.logoSimpan = (x, t) => kirimLogo(S.ui.logoBaru, t, 'Logo tersimpan');
+AKSI.logoHapus = () => tanya('Hapus logo?', 'Halaman masuk dan menu kembali memakai ikon gudang.', 'Hapus', t => kirimLogo('', t, 'Logo dihapus'));
 const atKosong = n => n === null ? '' : n;
 INPUT.at = (v, k) => { fAt()[k] = v; }; INPUT.atR = (v, k) => { fAt()[k] = atKosong(digit(v)); }; INPUT.atN = (v, k) => { fAt()[k] = atKosong(num(v)); }; INPUT.atT = (v, k) => { fAt()[k] = v; gambar(); };
 AKSI.simpanAtur = (k, t) => { const f = fAt(), n = {}; k.split(',').forEach(x => { n[x] = f[x]; }); simpan('atur.simpan', { nilai: n }, t, () => { S.ui.fat = null; gambar(); roti('Pengaturan tersimpan'); }); };
@@ -1699,7 +1735,12 @@ Object.assign(PERBAIKI, {
  * Gaya dan gambar ada di sini supaya Stylesheet.html tidak perlu ikut diganti. Semua gambar digambar sendiri, tanpa berkas luar.
  * ============================================================ */
 const GAYA_MASUK = '<style>.gm{margin:-16px;min-height:calc(100% + 32px);display:grid;grid-template-rows:auto 1fr;background:var(--kartu)}.gmG{background:#17573f;color:#fff;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:20px 20px 0}.gmG .merek{display:flex;align-items:center;gap:12px;font-weight:700;font-size:16px;position:relative}.gmG .logo{background:#f8efdc;color:#17573f;width:40px;height:40px;border-radius:10px}.gmG .logo svg{width:22px;height:22px}.gmG h2{display:none}.gmR{width:100%;max-width:440px;height:auto;margin:12px auto 0;fill:none;stroke:none;display:block;position:relative;overflow:visible}.gmF .pin input::placeholder{letter-spacing:normal;font-weight:400}.gmF{padding:28px 20px 24px;display:grid;justify-items:center;align-content:start}.gmF form{width:100%;max-width:400px;display:flex;flex-direction:column;gap:18px}.gmF .tombol{min-height:50px}.gmM{color:var(--teks2);width:44px;height:44px;margin-right:-10px;display:grid;place-items:center;border-radius:10px;flex:none}' +
-  '@media(min-width:768px){.gm{margin:-24px;min-height:calc(100% + 48px)}}@media(min-width:900px){.gm{grid-template-rows:none;grid-template-columns:minmax(0,1.15fr) minmax(400px,1fr)}.gmG{padding:36px 48px 0}.gmG h2{display:block;font-size:36px;line-height:44px;letter-spacing:-.025em;max-width:480px;margin:32px 0 0;text-wrap:balance}.gmR{max-width:none;width:auto;max-height:62vh;margin:24px auto 0;max-width:100%}.gmF{align-content:center;padding:40px 48px}.gmF h1{font-size:30px;line-height:38px}}@media(max-width:899px){.gmR{max-height:34vh}}@media(max-height:700px) and (max-width:899px){.gmR{max-height:25vh}}@media(max-height:560px) and (max-width:899px){.gmR{display:none}.gmG{padding-bottom:20px}}</style>';
+  '@media(min-width:768px){.gm{margin:-24px;min-height:calc(100% + 48px)}}@media(min-width:900px){.gm{grid-template-rows:none;grid-template-columns:minmax(0,1.15fr) minmax(400px,1fr)}.gmG{padding:36px 48px 0}.gmG h2{display:block;font-size:36px;line-height:44px;letter-spacing:-.025em;max-width:480px;margin:32px 0 0;text-wrap:balance}.gmR{max-width:none;width:auto;max-height:62vh;margin:24px auto 0;max-width:100%}.gmF{align-content:center;padding:40px 48px}.gmF h1{font-size:30px;line-height:38px}}@media(max-width:899px){.gmR{max-height:34vh}}@media(max-height:700px) and (max-width:899px){.gmR{max-height:25vh}}@media(max-height:560px) and (max-width:899px){.gmR{display:none}.gmG{padding-bottom:20px}}' +
+  // gerak: isi rak tersusun sekali saat halaman dibuka, timbangan bergerak selagi server memeriksa
+  '.gk,.gd,.piring{transform-box:fill-box}.sibuk .gmF .tombol.utama:disabled{background:var(--utama)!important;color:var(--utama-teks)!important;opacity:1}.awal .gk{animation:gmSusun .55s cubic-bezier(.2,.8,.3,1) backwards;animation-delay:calc(var(--i)*70ms)}@keyframes gmSusun{from{transform:translateY(-22px);opacity:0}}' +
+  '.gd{transform-origin:50% 100%}@media(min-width:900px){.gd{animation:gmAyun 7s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-2s)}}@keyframes gmAyun{from{transform:rotate(-1.6deg)}to{transform:rotate(2deg)}}' +
+  '.gmR .jarum{transform-box:view-box;transform-origin:390px 452px}.sibuk .jarum{animation:gmJarum 1.5s ease-in-out infinite}@keyframes gmJarum{0%,100%{transform:rotate(-70deg)}50%{transform:rotate(60deg)}}.sibuk .piring{animation:gmPiring .75s ease-in-out infinite alternate}@keyframes gmPiring{to{transform:translateY(5px)}}' +
+  '.putar{width:18px;height:18px;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;animation:gmPutar .8s linear infinite;flex:none}@keyframes gmPutar{to{transform:rotate(1turn)}}.gmF .masuk.salah{animation:gmGeleng .35s}@keyframes gmGeleng{25%{transform:translateX(-6px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}</style>';
 /** Rak gudang: toples, sirup, peti sayur, telur, karung, dan timbangan. */
 function gambarRak() {
   const K = '#dba35c', KG = '#b97f3c', KR = '#f8efdc', KR2 = '#e8d7b5', MN = '#b1f0d0', TM = '#e0694a', DN = '#6fb98f', DN2 = '#4c9a70', GL = '#0e4531', TL = '#f1c795', KN = '#f2bd4b';
@@ -1710,23 +1751,32 @@ function gambarRak() {
   const peti = (x, y, w) => r(x, y - 50, w, 14, K, 2) + r(x, y - 32, w, 14, K, 2) + r(x, y - 14, w, 14, K, 2) + r(x + 6, y - 50, 9, 50, KG) + r(x + w - 15, y - 50, 9, 50, KG), daun = (x, y, s, a, f) => '<g transform="translate(' + x + ' ' + y + ') rotate(' + a + ') scale(' + s + ')">' + p('M0 0C-34 -26 -38 -84 0 -124C38 -84 34 -26 0 0Z', f) + '</g>';
   const tomat = (x, y) => c(x, y, 15, TM) + p('M' + (x - 7) + ' ' + (y - 14) + 'l7 4l7 -4l-3 7h-8z', DN2), telur = (x, y) => '<ellipse cx="' + x + '" cy="' + y + '" rx="11" ry="14" fill="' + TL + '"/>';
   let h = '<svg class="gmR" viewBox="0 0 640 500" aria-hidden="true" focusable="false">';
-  h += daun(62, 330, 2.5, -24, '#1d6348') + daun(590, 300, 2.7, 26, '#1d6348') + daun(330, 190, 1.7, 4, '#1d6348');
+  let urut = 0; const susun = x => '<g class="gk" style="--i:' + (urut++) + '">' + x + '</g>', ayun = (i, x) => '<g class="gd" style="--i:' + i + '">' + x + '</g>';
+  h += ayun(0, daun(62, 330, 2.5, -24, '#1d6348')) + ayun(1, daun(590, 300, 2.7, 26, '#1d6348')) + ayun(2, daun(330, 190, 1.7, 4, '#1d6348'));
   h += r(52, 30, 14, 470, KG, 3) + r(574, 30, 14, 470, KG, 3);
   // rak atas
-  h += toples(92, 156, '#7a4a2b', 16) + toples(156, 156, TM, 30) + toples(220, 156, KN, 10) + botol(302, 156, '#c2452f') + botol(340, 156, DN2) + botol(378, 156, '#e39a2d') + r(438, 92, 108, 64, KR2, 4) + r(438, 92, 108, 14, KR, 4) + r(482, 92, 20, 30, K) + papan(156) + label(150, 162) + label(330, 162) + label(470, 162);
+  h += susun(toples(92, 156, '#7a4a2b', 16) + toples(156, 156, TM, 30) + toples(220, 156, KN, 10)) + susun(botol(302, 156, '#c2452f') + botol(340, 156, DN2) + botol(378, 156, '#e39a2d')) + susun(r(438, 92, 108, 64, KR2, 4) + r(438, 92, 108, 14, KR, 4) + r(482, 92, 20, 30, K)) + papan(156) + label(150, 162) + label(330, 162) + label(470, 162);
   // rak tengah
-  [118, 142, 170, 198].forEach((x, i) => { h += daun(x, 282, .42, -22 + i * 15, i % 2 ? DN : DN2); }); h += tomat(112, 274) + tomat(142, 268) + tomat(172, 273) + tomat(202, 270) + tomat(128, 280) + tomat(187, 280) + peti(88, 324, 138);
-  for (let i = 0; i < 6; i++) h += telur(268 + i * 24, 296); h += p('M252 300h152l-8 24h-136z', '#8aa79a') + r(252, 296, 152, 8, '#a9c2b6', 3);
-  h += p('M446 324v-62q0 -10 10 -10h20q10 0 10 10v62z', MN) + r(446, 276, 40, 26, KR) + r(454, 240, 24, 14, KG, 3) + p('M500 324v-50q0 -8 8 -8h30q8 0 8 8v50z', KN) + r(500, 284, 46, 22, KR) + r(498, 258, 50, 11, GL, 3) + papan(324) + label(130, 330) + label(262, 330) + label(474, 330);
+  h += susun([118, 142, 170, 198].map((x, i) => daun(x, 282, .42, -22 + i * 15, i % 2 ? DN : DN2)).join('') + tomat(112, 274) + tomat(142, 268) + tomat(172, 273) + tomat(202, 270) + tomat(128, 280) + tomat(187, 280) + peti(88, 324, 138));
+  h += susun([0, 1, 2, 3, 4, 5].map(i => telur(268 + i * 24, 296)).join('') + p('M252 300h152l-8 24h-136z', '#8aa79a') + r(252, 296, 152, 8, '#a9c2b6', 3));
+  h += susun(p('M446 324v-62q0 -10 10 -10h20q10 0 10 10v62z', MN) + r(446, 276, 40, 26, KR) + r(454, 240, 24, 14, KG, 3) + p('M500 324v-50q0 -8 8 -8h30q8 0 8 8v50z', KN) + r(500, 284, 46, 22, KR) + r(498, 258, 50, 11, GL, 3)) + papan(324) + label(130, 330) + label(262, 330) + label(474, 330);
   // lantai
-  h += karung(86, 482, 104, 122, KR, KR2) + g('M138 408v44M138 420q-14 -2 -16 -13q14 0 16 13M138 420q14 -2 16 -13q-14 0 -16 13M138 436q-14 -2 -16 -13q14 0 16 13M138 436q14 -2 16 -13q-14 0 -16 13', KG, 3) + karung(196, 482, 88, 98, KR2, KR);
-  h += p('M330 482l14 -58h92l14 58z', KR) + c(390, 452, 22, '#fff') + g('M390 452l9 -13', TM, 4) + g('M390 434v4M372 452h4M404 452h4', GL, 3) + r(382, 408, 16, 18, KG) + p('M318 392h144q-4 18 -24 18h-96q-20 0 -24 -18z', MN);
-  [[352, -34, DN2], [372, -12, DN], [396, 6, DN2], [418, 24, DN], [434, 40, DN2]].forEach(x => { h += daun(x[0], 394, .46, x[1], x[2]); }); h += p('M340 392q-2 -22 16 -24q8 12 4 24zM404 392q0 -26 18 -26q10 12 4 26z', '#f08a3c');
-  h += peti(482, 482, 84) + peti(490, 430, 68) + r(-1500, 482, 3640, 40, GL);
+  h += susun(karung(86, 482, 104, 122, KR, KR2) + g('M138 408v44M138 420q-14 -2 -16 -13q14 0 16 13M138 420q14 -2 16 -13q-14 0 -16 13M138 436q-14 -2 -16 -13q14 0 16 13M138 436q14 -2 16 -13q-14 0 -16 13', KG, 3) + karung(196, 482, 88, 98, KR2, KR));
+  h += susun(p('M330 482l14 -58h92l14 58z', KR) + c(390, 452, 22, '#fff') + '<g class="jarum">' + g('M390 452l9 -13', TM, 4) + '</g>' + g('M390 434v4M372 452h4M404 452h4', GL, 3) + r(382, 408, 16, 18, KG) + '<g class="piring">' + p('M318 392h144q-4 18 -24 18h-96q-20 0 -24 -18z', MN) +
+    [[352, -34, DN2], [372, -12, DN], [396, 6, DN2], [418, 24, DN], [434, 40, DN2]].map(x => daun(x[0], 394, .46, x[1], x[2])).join('') + p('M340 392q-2 -22 16 -24q8 12 4 24zM404 392q0 -26 18 -26q10 12 4 26z', '#f08a3c') + '</g>');
+  h += susun(peti(482, 482, 84) + peti(490, 430, 68)) + r(-1500, 482, 3640, 40, GL);
   return h + '</svg>';
 }
 const salamMasuk = () => { const j = Number(jam().slice(0, 2)); return j < 11 ? 'Selamat pagi' : j < 15 ? 'Selamat siang' : j < 18 ? 'Selamat sore' : 'Selamat malam'; };
-const bungkusMasuk = f => GAYA_MASUK + '<div class="gm"><div class="gmG"><div class="merek"><span class="logo">' + ik('gudang') + '</span>Gudang Kebon Djati</div><h2>Setiap barang tercatat, dari datang sampai dipakai.</h2>' + gambarRak() + '</div><div class="gmF">' + f + '</div></div>';
+let sudahTersusun = false;
+const merekMasuk = () => lambang(48) + 'Gudang Kebon Djati';
+const bungkusMasuk = f => { const baru = !sudahTersusun; if (baru) setTimeout(() => { sudahTersusun = true; }, 1300); return GAYA_MASUK + '<div class="gm' + (baru ? ' awal' : '') + (S.ui.masukSibuk ? ' sibuk' : '') + '"><div class="gmG"><div class="merek">' + merekMasuk() + '</div><h2>Setiap barang tercatat, dari datang sampai dipakai.</h2>' + gambarRak() + '</div><div class="gmF">' + f + '</div></div>'; };
+/** Status memeriksa dipasang langsung di halaman, supaya gambar tidak dimulai ulang dan isian tetap ada. */
+let tLama = 0;
+function tandaiSibuk(b, teks) {
+  const g = document.querySelector('.gm'); if (g) g.classList.add('sibuk'); b.disabled = true; b.innerHTML = '<span class="putar"></span><span role="status">' + teks + '</span>';
+  clearTimeout(tLama); tLama = setTimeout(() => { const x = b.isConnected && b.disabled && b.querySelector('[role=status]'); if (x) x.textContent = 'Masih menghubungi server…'; }, 5000);
+}
 HAL.masuk = () => {
   const u = S.ui, x = u.masukSalah || {}, kunci = x.kode === 'TERKUNCI', sibuk = u.masukSibuk;
   return bungkusMasuk('<form class="' + (kunci ? 'redam' : '') + '" data-f="masuk"><div><h1>' + salamMasuk() + '</h1><p class="redup" style="margin-top:4px">Masuk dengan akun gudang Anda.</p></div>' +
@@ -1770,7 +1820,7 @@ try { if (GKD) GKD.saatKembali(saatKembali); else google.script.history.setChang
   else {
     if (GKD && !GKD.siap) S.ui.masukInfo = 'Alamat server belum diisi. Isi GAS_URL di js/config.js dengan alamat aplikasi web yang berakhiran /exec.';
     ke('masuk', null, 1);
-    api('hangat').catch(() => { if (GKD && GKD.siap && !S.token) roti('Server gudang belum dapat dihubungi. Periksa koneksi internet, lalu coba lagi.', 1); });
+    api('hangat', { logo: LOGO().v }).then(pasangLogo).catch(() => { if (GKD && GKD.siap && !S.token) roti('Server gudang belum dapat dihubungi. Periksa koneksi internet, lalu coba lagi.', 1); });
   } // menghangatkan cache selagi pengguna mengetik PIN
 })();
 
