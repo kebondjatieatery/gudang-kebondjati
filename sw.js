@@ -1,5 +1,5 @@
 /* Menyimpan berkas tampilan saja. Data gudang tidak pernah disimpan di sini. */
-const SIMPANAN = 'gkd-b829e353', AWAL = ['./', 'css/style.css?v=b829e353', 'css/plus-jakarta-sans.woff2', 'js/config.js', 'js/api.js?v=b829e353', 'js/app.js?v=b829e353', 'ikon/ikon-192.png'];
+const SIMPANAN = 'gkd-8906734d', AWAL = ['./', 'css/style.css?v=8906734d', 'css/plus-jakarta-sans.woff2', 'js/config.js', 'js/api.js?v=8906734d', 'js/app.js?v=8906734d', 'ikon/ikon-192.png'];
 self.addEventListener('install', ev => ev.waitUntil(caches.open(SIMPANAN).then(c => c.addAll(AWAL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', ev => ev.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('gkd-') && x !== SIMPANAN).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', ev => {
